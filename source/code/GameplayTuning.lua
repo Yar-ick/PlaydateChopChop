@@ -7,6 +7,8 @@ GameplayTuning = {
     -- Tilt from neutral in either direction that reaches the board edge.
     TILT_BOARD_EDGE_DEGREES = 22.5,
     TILT_FILTER_SPEED = 14,
+    -- Small changes in filtered tilt that can be absorbed without moving aim.
+    TILT_AIM_DEADBAND_DEGREES = 1,
     TILT_BUTTON_OVERRIDE_DEGREES = 2,
     DEBUG_SHOW_FPS = false,
 
