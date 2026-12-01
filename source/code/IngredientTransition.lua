@@ -27,11 +27,10 @@ function IngredientTransition:offsets()
     local t=GameplayTuning
     if self.phase=="enter" then
         local p=1-ease(self.time/t.INGREDIENT_ENTER_SECONDS)
-        local knifeP=1-ease((self.time-t.KNIFE_ENTER_DELAY)/(t.INGREDIENT_ENTER_SECONDS-t.KNIFE_ENTER_DELAY))
-        return t.INGREDIENT_SLIDE_PIXELS*p,6*p,18*knifeP,-t.KNIFE_TRANSITION_LIFT*knifeP
+        return t.INGREDIENT_SLIDE_PIXELS*p,6*p
     elseif self.phase=="exit" or self.phase=="gone" then
         local p=self.phase=="gone" and 1 or ease(self.time/t.INGREDIENT_EXIT_SECONDS)
-        return -t.INGREDIENT_SLIDE_PIXELS*p,12*p,18*p,-t.KNIFE_TRANSITION_LIFT*p
+        return -t.INGREDIENT_SLIDE_PIXELS*p,12*p
     end
-    return 0,0,0,0
+    return 0,0
 end

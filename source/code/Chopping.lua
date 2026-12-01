@@ -23,24 +23,23 @@ function Chopping:inheritProgress(other)
     self:syncTotals()
 end
 function Chopping:nextFood()
-    self.startX, self.endX = self.food.startX, self.food.endX
-    self.edge, self.x = self.endX, self.endX - 10
-    self.initialWidth, self.remainingFraction = self.endX - self.startX, 1
+    self.startX, self.edge = self.food.startX, self.food.endX
+    self.x = tuning.BOARD_LEFT + tuning.BOARD_WIDTH / 2
+    self.initialWidth, self.remainingFraction = self.edge - self.startX, 1
     self:syncCrank()
     self.finished, self.armed, self.height = false, false, 1
     self.offsetX, self.rotation, self.peakSpeed, self.squash = 0, 0, 0, 0
     self.cooldown, self.slip, self.ingredientCuts, self.cutSpeed = 0, 0, 0, 0
 end
 function Chopping:setBounds(first, last)
-    self.startX, self.edge, self.endX = first, last, last
+    self.startX, self.edge = first, last
 end
--- Ignore stale crank movement when entering play, changing food, or resuming.
+-- Ignore stale crank movement when entering play or resuming.
 function Chopping:syncCrank()
     self.lastCrankAngle, self.wasDocked = nil, false
 end
-function Chopping:update(angle, docked, velocity, dt, crankChange, elapsedSeconds)
-    dt = math.max(dt, 0.001)
-    local elapsed=math.max(0,elapsedSeconds or dt)
+function Chopping:update(angle, docked, crankChange, elapsedSeconds, transitionActive)
+    local elapsed=math.max(0,elapsedSeconds)
     self.cooldown = math.max(0, self.cooldown - elapsed)
     self.squash = math.max(0, self.squash - elapsed * 0.6)
     local previousHeight = self.height
@@ -56,16 +55,16 @@ function Chopping:update(angle, docked, velocity, dt, crankChange, elapsedSecond
     -- Clamp the accumulated knife position, not the crank position. There is
     -- no stored overshoot to unwind at the top or bottom of the stroke.
     self.height = Chopping.clamp(self.height + delta / travel, 0, 1)
-    if docked then self.height = 1; self.armed = false; self.peakSpeed = 0 end
-    if self.height > tuning.KNIFE_REPOSITION_HEIGHT then
-        self.x = Chopping.clamp(self.x + velocity * dt, self.startX - 6, self.endX + 20)
+    if docked then
+        self.height, self.armed, self.peakSpeed = 1, false, 0
+        return false
     end
-    if docked or self.finished then return false end
+    local canCut = not transitionActive and not self.finished
     if self.height >= tuning.KNIFE_READY_HEIGHT then
         if not self.armed or delta > 0 then self.peakSpeed,self.cutSpeed = 0,0 end
         self.armed = true
     end
-    if self.armed and self.food.behavior=="soft" then
+    if canCut and self.armed and self.food.behavior=="soft" then
         -- Judge the part of the descent that actually enters food. A fast
         -- movement above the board, or a slow device frame, must not crush it.
         local seconds=math.max(elapsed,0.001)
@@ -82,8 +81,8 @@ function Chopping:update(angle, docked, velocity, dt, crankChange, elapsedSecond
     local crossed=previousHeight>tuning.CHOP_HEIGHT_THRESHOLD and self.height<=tuning.CHOP_HEIGHT_THRESHOLD
     if not self.armed or not crossed then return false end
     self.armed=false
-    -- A stroke during a slide is consumed, never queued for a delayed cut.
-    if self.cooldown>0 then return false end
+    -- Consume strokes while the board is empty or the food is moving.
+    if not canCut or self.cooldown>0 then return false end
     local x=math.floor(self.x+0.5)
     if x<self.startX or x>self.edge-2 then self.progress:miss();return true end
     local remaining,outline
@@ -125,7 +124,7 @@ function Chopping:update(angle, docked, velocity, dt, crankChange, elapsedSecond
         -- At a travel limit, slip back toward the center instead of staying still.
         if shift == 0 then shift = self.offsetX > 0 and -tuning.CUCUMBER_SLIP_MIN or tuning.CUCUMBER_SLIP_MIN end
         self.offsetX, self.slip = self.offsetX + shift, shift
-        self.startX, self.edge, self.endX = self.startX + shift, self.edge + shift, self.endX + shift
+        self.startX, self.edge = self.startX + shift, self.edge + shift
         self.cooldown, result.shift = tuning.FOOD_SETTLE_TIME, shift
     elseif self.food.behavior == "rolling" and self.random(1, 100) <= tuning.POTATO_ROLL_CHANCE then
         local rotation = self.random(3, tuning.POTATO_MAX_ROLL)

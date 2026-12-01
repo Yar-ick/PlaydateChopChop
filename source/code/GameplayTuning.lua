@@ -4,9 +4,10 @@ GameplayTuning = {
     AIM_MAX_SPEED = 125,
     AIM_FINE_SECONDS = 0.14,
     AIM_ACCEL_SECONDS = 0.25,
-    TILT_DEADZONE = 0.045,
-    TILT_FULL_SCALE = 0.38,
+    -- Tilt from neutral in either direction that reaches the board edge.
+    TILT_BOARD_EDGE_DEGREES = 22.5,
     TILT_FILTER_SPEED = 14,
+    TILT_BUTTON_OVERRIDE_DEGREES = 2,
     DEBUG_SHOW_FPS = false,
 
     -- Menu knife tip positions on the illustrated boards.
@@ -32,7 +33,6 @@ GameplayTuning = {
     MAX_CRUMBS = 20,
     SLICE_LIFETIME = 0.85,
     CUT_FEEDBACK_SECONDS = 0.85,
-    CUT_FEEDBACK_PRIORITY_SECONDS = 0.25,
     SELECT_SOUND_VOLUME = 0.7,
     MENU_MUSIC_VOLUME = 0.28,
     GAME_MUSIC_VOLUME = 0.20,
@@ -40,9 +40,7 @@ GameplayTuning = {
     MUSIC_BUFFER_SECONDS = 0.5,
     INGREDIENT_ENTER_SECONDS = 0.5,
     INGREDIENT_EXIT_SECONDS = 0.24,
-    KNIFE_ENTER_DELAY = 0.07,
     INGREDIENT_SLIDE_PIXELS = 440,
-    KNIFE_TRANSITION_LIFT = 180,
     CHOP_SAMPLE_VOLUME = 0.65,
     CHOP_PITCH_VARIATION = 0.06,
     CHALLENGE_SECONDS = 60,
@@ -52,7 +50,6 @@ GameplayTuning = {
     KNIFE_TRAVEL_ANGLE = 30,
     -- Heights are fractions: 0 = down on the board, 1 = fully raised.
     KNIFE_READY_HEIGHT = 0.62,
-    KNIFE_REPOSITION_HEIGHT = 0.38,
     KNIFE_GUIDE_MIN_HEIGHT = 0.35,
     FOOD_COMPLETION_FRACTION = 0.05,
 
@@ -78,6 +75,9 @@ GameplayTuning = {
     BOARD_TOP = 106,
     BOARD_WIDTH = 332,
     BOARD_HEIGHT = 109,
+    -- Working surface edges as fractions of the artwork width, excluding the handle.
+    BOARD_FACE_LEFT = 0.19,
+    BOARD_FACE_RIGHT = 0.965,
     BOARD_Y = 152,
     PLAYFIELD_OFFSET_Y = -8,
     GAME_FOOTER_Y = 208,

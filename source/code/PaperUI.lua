@@ -136,7 +136,7 @@ function PaperUI.initialize(foods,previews)
         footer({{"a","Retry"},{"b","Menu"}},208)
     end)
     local pages={
-        {"Crank clockwise to lift. Turn back to cut.","30 degrees makes a full stroke.","Aim with arrows or tilt; lift to move.","Thin = more. Six clean cuts = bonus.","Dock the crank to pause the rush."},
+        {"Crank clockwise to lift. Turn back to cut.","30 degrees makes a full stroke.","Level centers aim. Tilt or use the D-pad.","Thin = more. Six clean cuts = bonus.","Dock the crank to pause the rush."},
         {"Carrot - firm and steady.","Cucumber - slips after a cut.","Potato - rolls to a new edge.","Tomato - gentle strokes, please.","Onion - loose skins hide the edge."},
     }
     for index,lines in ipairs(pages) do

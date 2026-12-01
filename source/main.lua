@@ -17,7 +17,6 @@ pd.startAccelerometer()
 math.randomseed(pd.getSecondsSinceEpoch())
 local tuning = GameplayTuning
 local profile=Profile.new()
-local input=KnifeInput.new()
 local effects=CutEffects.new()
 local newRecord=false
 local foodIndex, mode = 1, "modes"
@@ -56,6 +55,9 @@ local scaledBoardW = board:getSize()
 local boardX = math.floor((400-scaledBoardW)/2)
 local playfieldDX = boardX-math.floor(tuning.BOARD_LEFT+tuning.BOARD_WIDTH/2-boardW*boardScale*0.585)
 local playfieldDY = tuning.PLAYFIELD_OFFSET_Y
+local aimLeft = boardX + scaledBoardW * tuning.BOARD_FACE_LEFT - playfieldDX
+local aimRight = boardX + scaledBoardW * tuning.BOARD_FACE_RIGHT - playfieldDX
+local input = KnifeInput.new(aimLeft, aimRight)
 -- Cache the full-height guide and white keyline. Either slope direction
 -- remains inside the image when adjusting the blade geometry for playtests.
 local guideMin=math.min(0,tuning.CUT_SLOPE*tuning.BOARD_HEIGHT)
@@ -92,7 +94,6 @@ game.measureRemainder = measureRemainder
 local function foodSection(left, right)
     return FoodBitmap.section(foodImage, foodX, foodY, food, left, right)
 end
-local tiltZero = 0
 local soundOn = profile.sound
 GameAudio.setEnabled(soundOn)
 local thud = pd.sound.synth.new(pd.sound.kWaveNoise)
@@ -100,17 +101,14 @@ thud:setADSR(0, 0.035, 0, 0.025)
 local ping = pd.sound.synth.new(pd.sound.kWaveSine)
 ping:setADSR(0, 0.04, 0, 0.08)
 local lastTime = pd.getCurrentTimeMilliseconds()
-local blockedAim=0
-local inputVelocity=0
 
 local function calibrate()
-    tiltZero = pd.readAccelerometer() or 0
-    input:reset()
+    input:centerTilt(pd.readAccelerometer())
 end
 local function message(text)
     feedback = {text = text, life = tuning.CUT_FEEDBACK_SECONDS}
 end
-local function loadFood(index, keepTotals)
+local function loadFood(index, continueRun)
     local previousGame=game
     foodIndex = index
     food = Foods[foodIndex]
@@ -119,10 +117,20 @@ local function loadFood(index, keepTotals)
     foodX, foodY = food.x, food.y
     game = Chopping.new(food)
     game.measureRemainder = measureRemainder
-    if keepTotals then game:inheritProgress(previousGame) else effects:reset() end
+    if continueRun then
+        game:inheritProgress(previousGame)
+        game.height = previousGame.height
+        game.x = previousGame.x
+        game.armed = previousGame.armed
+        game.lastCrankAngle, game.wasDocked = previousGame.lastCrankAngle, previousGame.wasDocked
+    else
+        effects:reset()
+        input:resetButtons()
+        game.x = input:tiltPosition()
+    end
     remainingFood = foodImage
     foodOutline = foodOutlines[foodIndex]
-    feedback, blockedAim, peel, rollVisual = nil, 0, nil, nil
+    feedback, peel, rollVisual = nil, nil, nil
     -- Detached slices finish falling across ingredient changes. A new run
     -- clears them through reset(), so the last slice never pops out midair.
     transition:enter()
@@ -136,7 +144,6 @@ local function reset()
         challenge = nil
         loadFood(foodIndex, false)
     end
-    calibrate()
     firstEntry = true
     newRecord=false
     GameAudio.scene("game")
@@ -149,7 +156,6 @@ menu:addCheckmarkMenuItem("Sound", soundOn, function(value)
     soundOn=value;GameAudio.setEnabled(value);profile:setSound(value)
     if not value then ChopAudio.stop();thud:stop();ping:stop() end
 end)
-calibrate()
 
 local function cut(result)
 
@@ -210,7 +216,7 @@ local function draw()
     local boardKick=effects:boardOffset()
     board:draw(boardX, boardY+boardKick+playfieldDY)
     gfx.setDrawOffset(playfieldDX,playfieldDY)
-    local foodDX, foodDY, knifeDX, knifeDY = transition:offsets()
+    local foodDX, foodDY = transition:offsets()
     local settle = game.cooldown / tuning.FOOD_SETTLE_TIME
     local drawX = foodX + foodDX - (food.behavior == "slippery" and game.slip * settle or 0)
     if rollVisual and not transition:active() then
@@ -269,8 +275,6 @@ local function draw()
     gfx.drawLine(10, 29, 390, 29)
     if transition.phase=="enter" then
         gfx.drawTextAligned("Get ready...",200,61,kTextAlignment.center)
-    elseif blockedAim>.12 and not game.finished and (not feedback or feedback.life<tuning.CUT_FEEDBACK_SECONDS-tuning.CUT_FEEDBACK_PRIORITY_SECONDS) then
-        PaperUI.feedback("Lift the blade to reposition",false)
     elseif feedback then
         PaperUI.feedback(feedback.text,feedback.quality)
     elseif game.finished then
@@ -281,7 +285,6 @@ local function draw()
         local hint="Clockwise: lift / turn back: cut"
         if peel then hint="Loose layer! Watch the edge."
         elseif game.cooldown>0 then hint=food.behavior=="rolling" and "Rolling... find the new edge" or "Slippery... adjust your aim"
-        elseif game.height<=tuning.KNIFE_REPOSITION_HEIGHT and math.abs(inputVelocity or 0)>5 then hint="Lift the blade to move sideways"
         elseif game.armed then
             local nextWidth=math.floor(game.edge-game.x+.5)
             if nextWidth>=2 and game.x>=game.startX then
@@ -303,7 +306,7 @@ local function draw()
     knifeY=knifeY+boardKick+effects:recoil()
     gfx.setImageDrawMode(gfx.kDrawModeCopy)
     gfx.setDrawOffset(playfieldDX,playfieldDY)
-    knife:draw(math.floor(knifeX - bladeX + knifeDX), math.floor(knifeY - bladeY + knifeDY))
+    knife:draw(math.floor(knifeX - bladeX), math.floor(knifeY - bladeY))
     gfx.setDrawOffset(0,0)
 end
 
@@ -317,6 +320,8 @@ function pd.update()
     local elapsed = math.max(0, (now - lastTime) / 1000)
     local dt = math.min(elapsed, 0.05)
     lastTime = now
+    local ax,ay,az = pd.readAccelerometer()
+    input:sampleTilt(ax,ay,az,dt)
     GameAudio.update(elapsed)
     if mode=="help" then
         if pd.buttonJustPressed(pd.kButtonLeft) or pd.buttonJustPressed(pd.kButtonRight)
@@ -396,12 +401,7 @@ function pd.update()
     end
     local animationEvent=transition:update(elapsed)
     if transition.phase=="gone" and pendingFood then loadFood(pendingFood,true) end
-    if animationEvent=="entered" then
-        firstEntry=false
-        input:reset();inputVelocity=0
-        game:syncCrank()
-        pd.getCrankChange() -- discard motion during the entry animation
-    end
+    if animationEvent=="entered" then firstEntry=false end
     if peel then
         peel.life = peel.life - elapsed
         if peel.life <= 0 then peel = nil end
@@ -414,14 +414,9 @@ function pd.update()
         rollVisual.age=rollVisual.age+elapsed
         if rollVisual.age>=tuning.FOOD_SETTLE_TIME then rollVisual=nil end
     end
-    local ax=(pd.readAccelerometer() or tiltZero)-tiltZero
-    inputVelocity=input:update(pd.buttonIsPressed(pd.kButtonLeft),pd.buttonIsPressed(pd.kButtonRight),ax,dt)
-    if game.height<=tuning.KNIFE_REPOSITION_HEIGHT and math.abs(inputVelocity)>5 then blockedAim=blockedAim+dt else blockedAim=0 end
+    game.x = input:aim(game.x,pd.buttonIsPressed(pd.kButtonLeft),pd.buttonIsPressed(pd.kButtonRight),dt)
     local crankChange = pd.getCrankChange() -- use the unaccelerated delta, even across full turns
-    local struck, result
-    if not transition:active() then
-        struck,result=game:update(pd.getCrankPosition(),pd.isCrankDocked(),inputVelocity,dt,crankChange,elapsed)
-    end
+    local struck, result=game:update(pd.getCrankPosition(),pd.isCrankDocked(),crankChange,elapsed,transition:active())
     if struck then cut(result) end
     if timed and game.finished and not completionScheduled then
         challenge:foodCompleted()
@@ -437,7 +432,6 @@ function pd.gameWillResume()
     game.armed = false
     game.peakSpeed = 0
     game:syncCrank()
-    input:reset();inputVelocity=0
     GameAudio.resume()
 end
 
