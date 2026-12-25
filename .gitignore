@@ -41,5 +41,6 @@ raw/
 # Folder with some temp files from Playdate
 main.pdx
 PlaydateChopChop.pdx
+ChopChop.pdx
 tests
 audio
